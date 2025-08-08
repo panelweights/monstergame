@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Pokémon-Inspired RPG</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #f0f0f0;
+            font-family: Arial, sans-serif;
+        }
+        #gameCanvas {
+            border: 2px solid #000;
+            background-color: #fff;
+        }
+        #battleScreen {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 400px;
+            height: 300px;
+            background-color: #fff;
+            border: 2px solid #000;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+        #battleLog {
+            height: 150px;
+            overflow-y: auto;
+            border: 1px solid #ccc;
+            padding: 5px;
+            margin-bottom: 10px;
+        }
+        button {
+            margin: 5px;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas" width="400" height="300"></canvas>
+    <div id="battleScreen">
+        <h2>Battle!</h2>
+        <div id="battleLog"></div>
+        <div id="playerPokemon">Your Pokémon: <span id="playerName"></span> - HP: <span id="playerHP"></span></div>
+        <div id="wildPokemon">Wild Pokémon: <span id="wildName"></span> - HP: <span id="wildHP"></span></div>
+        <button id="attackBtn">Attack</button>
+        <button id="runBtn">Run</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const battleScreen = document.getElementById('battleScreen');
+        const battleLog = document.getElementById('battleLog');
+        const playerNameEl = document.getElementById('playerName');
+        const playerHPEl = document.getElementById('playerHP');
+        const wildNameEl = document.getElementById('wildName');
+        const wildHPEl = document.getElementById('wildHP');
+        const attackBtn = document.getElementById('attackBtn');
+        const runBtn = document.getElementById('runBtn');
+
+        // Game settings
+        const TILE_SIZE = 20;
+        const MAP_WIDTH = canvas.width / TILE_SIZE;
+        const MAP_HEIGHT = canvas.height / TILE_SIZE;
+        const PLAYER_SPEED = TILE_SIZE;
+
+        // Simple map: 0 = path (white), 1 = grass (green)
+        const map = [
+            [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0],
+            [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+            [0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0],
+            [0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0],
+            [0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0],
+            [0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0],
+            [0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0],
+            [0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+            [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+            [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+            [0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+            [0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0],
+            [0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0],
+            [0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0],
+            [0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0],
+            [0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0],
+            [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+            [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0],
+            [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        ];
+
+        // Player position
+        let playerX = TILE_SIZE * 10;
+        let playerY = TILE_SIZE * 10;
+
+        // Pokémon data
+        const playerPokemon = { name: 'Pikachu', hp: 50, maxHP: 50, attack: 15, move: 'Thunderbolt' };
+        let wildPokemon = { name: 'Rattata', hp: 30, maxHP: 30, attack: 10, move: 'Tackle' };
+
+        let inBattle = false;
+
+        // Draw map
+        function drawMap() {
+            for (let y = 0; y < MAP_HEIGHT; y++) {
+                for (let x = 0; x < MAP_WIDTH; x++) {
+                    ctx.fillStyle = map[y][x] === 1 ? 'green' : 'white';
+                    ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                }
+            }
+        }
+
+        // Draw player (simple red square)
+        function drawPlayer() {
+            ctx.fillStyle = 'red';
+            ctx.fillRect(playerX, playerY, TILE_SIZE, TILE_SIZE);
+        }
+
+        // Update game
+        function update() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawMap();
+            drawPlayer();
+        }
+
+        // Check for random encounter
+        function checkEncounter() {
+            const tileX = playerX / TILE_SIZE;
+            const tileY = playerY / TILE_SIZE;
+            if (map[tileY][tileX] === 1 && Math.random() < 0.1) { // 10% chance in grass
+                startBattle();
+            }
+        }
+
+        // Start battle
+        function startBattle() {
+            inBattle = true;
+            canvas.style.display = 'none';
+            battleScreen.style.display = 'block';
+            wildPokemon.hp = wildPokemon.maxHP; // Reset wild HP
+            updateBattleUI();
+            logMessage('A wild Rattata appeared!');
+        }
+
+        // End battle
+        function endBattle() {
+            inBattle = false;
+            canvas.style.display = 'block';
+            battleScreen.style.display = 'none';
+            battleLog.innerHTML = '';
+        }
+
+        // Log message in battle
+        function logMessage(msg) {
+            battleLog.innerHTML += `<p>${msg}</p>`;
+            battleLog.scrollTop = battleLog.scrollHeight;
+        }
+
+        // Update battle UI
+        function updateBattleUI() {
+            playerNameEl.textContent = playerPokemon.name;
+            playerHPEl.textContent = `${playerPokemon.hp}/${playerPokemon.maxHP}`;
+            wildNameEl.textContent = wildPokemon.name;
+            wildHPEl.textContent = `${wildPokemon.hp}/${wildPokemon.maxHP}`;
+        }
+
+        // Player attack
+        function playerAttack() {
+            const damage = Math.floor(Math.random() * playerPokemon.attack) + 5;
+            wildPokemon.hp -= damage;
+            logMessage(`Your ${playerPokemon.name} used ${playerPokemon.move}! Dealt ${damage} damage.`);
+            updateBattleUI();
+            if (wildPokemon.hp <= 0) {
+                logMessage('Wild Rattata fainted! You win!');
+                setTimeout(endBattle, 2000);
+                return;
+            }
+            wildAttack();
+        }
+
+        // Wild attack
+        function wildAttack() {
+            const damage = Math.floor(Math.random() * wildPokemon.attack) + 3;
+            playerPokemon.hp -= damage;
+            logMessage(`Wild ${wildPokemon.name} used ${wildPokemon.move}! Dealt ${damage} damage.`);
+            updateBattleUI();
+            if (playerPokemon.hp <= 0) {
+                logMessage('Your Pikachu fainted! Game over.');
+                setTimeout(endBattle, 2000);
+                // Reset player HP for simplicity
+                playerPokemon.hp = playerPokemon.maxHP;
+            }
+        }
+
+        // Event listeners
+        attackBtn.addEventListener('click', playerAttack);
+        runBtn.addEventListener('click', () => {
+            logMessage('You ran away!');
+            endBattle();
+        });
+
+        // Keyboard controls
+        document.addEventListener('keydown', (e) => {
+            if (inBattle) return;
+            let moved = false;
+            switch (e.key) {
+                case 'ArrowUp':
+                    if (playerY > 0 && map[(playerY - PLAYER_SPEED)/TILE_SIZE][playerX/TILE_SIZE] !== undefined) {
+                        playerY -= PLAYER_SPEED;
+                        moved = true;
+                    }
+                    break;
+                case 'ArrowDown':
+                    if (playerY < canvas.height - TILE_SIZE && map[(playerY + PLAYER_SPEED)/TILE_SIZE][playerX/TILE_SIZE] !== undefined) {
+                        playerY += PLAYER_SPEED;
+                        moved = true;
+                    }
+                    break;
+                case 'ArrowLeft':
+                    if (playerX > 0 && map[playerY/TILE_SIZE][(playerX - PLAYER_SPEED)/TILE_SIZE] !== undefined) {
+                        playerX -= PLAYER_SPEED;
+                        moved = true;
+                    }
+                    break;
+                case 'ArrowRight':
+                    if (playerX < canvas.width - TILE_SIZE && map[playerY/TILE_SIZE][(playerX + PLAYER_SPEED)/TILE_SIZE] !== undefined) {
+                        playerX += PLAYER_SPEED;
+                        moved = true;
+                    }
+                    break;
+            }
+            if (moved) {
+                update();
+                checkEncounter();
+            }
+        });
+
+        // Initial draw
+        update();
+    </script>
+</body>
+</html>
